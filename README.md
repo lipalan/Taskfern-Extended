@@ -29,4 +29,8 @@ Taskfern Extended — форк [Taskfern](https://github.com/riyadmondol2006/Tas
 
 APK Extended — отладочная сборка для Android 8 и новее. Она устанавливается рядом с оригинальным Taskfern и отображается как **Taskfern Extended**. Обновление поверх существующей отладочной сборки требует совпадения подписи. [Сборка из исходников и установка через ADB](docs/BUILD_AND_INSTALL.md)
 
+Для Debian установите `taskfern-extended_…_all.deb` из артефактов CI. Приложение доступно в меню, а в Plasma 6 можно добавить виджет **Расписание Taskfern**. Сборка из исходников: `sh desktop/build-deb.sh`.
+
+Android и Debian могут обмениваться данными через [свой сервер синхронизации](sync/README.md). На Android эта настройка находится в разделе резервных копий.
+
 [Хронология версий](CHANGELOG_EXTENDED.md) · [Формат Taskfern Plan](docs/PLAN_FORMAT.md) · [Лицензия MIT](LICENSE)
