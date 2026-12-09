@@ -6,6 +6,7 @@ import fcntl
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import time
@@ -116,16 +117,27 @@ class Document:
         elif incoming is not None and (self.snapshot == baseline or self.snapshot == EMPTY):
             self.snapshot = incoming
         else:
-            choice = decide(incoming is not None)
-            if choice == "device":
-                if incoming is not None:
-                    self.preserve(incoming)
-                revision, _ = remote.exchange(revision, self.snapshot)
-            elif choice == "server" and incoming is not None:
-                self.preserve(self.snapshot)
-                self.snapshot = incoming
+            candidate = None
+            if known_revision is not None and incoming is not None:
+                try:
+                    expected, candidate = remote.exchange(known_revision, self.snapshot, method="POST")
+                except urllib.error.HTTPError as error:
+                    if error.code not in (409, 501):
+                        raise
+            if candidate is not None:
+                revision, _ = remote.exchange(expected, candidate)
+                self.snapshot = candidate
             else:
-                return False
+                choice = decide(incoming is not None)
+                if choice == "device":
+                    if incoming is not None:
+                        self.preserve(incoming)
+                    revision, _ = remote.exchange(revision, self.snapshot)
+                elif choice == "server" and incoming is not None:
+                    self.preserve(self.snapshot)
+                    self.snapshot = incoming
+                else:
+                    return False
         self.endpoint, self.revision, self.baseline = endpoint, revision, self.snapshot
         self.save()
         # Keep the baseline independent of subsequent offline edits.
@@ -149,7 +161,7 @@ class Remote:
         self.endpoint = endpoint
         self.token = token
 
-    def exchange(self, revision=None, snapshot=None):
+    def exchange(self, revision=None, snapshot=None, method=None):
         headers = {"Authorization": f"Bearer {self.token}"}
         body = None
         if snapshot is not None:
@@ -157,7 +169,7 @@ class Remote:
             if len(body) > LIMIT:
                 raise ValueError("Snapshot exceeds 16 MiB.")
             headers.update({"If-Match": revision, "Content-Type": "application/json"})
-        request = urllib.request.Request(self.endpoint, body, headers, method="PUT" if body else "GET")
+        request = urllib.request.Request(self.endpoint, body, headers, method=method or ("PUT" if body else "GET"))
         with urllib.request.build_opener(NoRedirect()).open(request, timeout=15) as response:
             revision = response.headers.get("ETag")
             if not revision:
@@ -175,11 +187,37 @@ class Remote:
             return revision, incoming
 
 
-def gui(document):
+KEYRING_ITEM = ("application", "org.taskfern.Extended")
+
+
+def background_credentials(*, save=None, clear=False):
+    if save is not None:
+        command = ["store", "--label=Taskfern Extended synchronization"]
+    else:
+        command = ["clear" if clear else "lookup"]
+    result = subprocess.run(
+        ["secret-tool", *command, *KEYRING_ITEM],
+        input=json.dumps(save) if save is not None else None, text=True,
+        capture_output=True, timeout=30, check=False,
+    )
+    if result.returncode:
+        raise ValueError("The desktop keyring is unavailable or locked.")
+    if save is None and not clear:
+        return json.loads(result.stdout)
+    return None
+
+
+def systemd_user(*args):
+    result = subprocess.run(["systemctl", "--user", *args], capture_output=True, timeout=20)
+    return result.returncode == 0
+
+
+def gui(path, data_lock):
     import tkinter as tk
     from tkinter import messagebox, simpledialog, ttk
 
     window = tk.Tk()
+    document = Document(path)
     window.title("Taskfern Extended")
     frame = ttk.Frame(window, padding=16)
     frame.pack(fill="both", expand=True)
@@ -227,7 +265,7 @@ def gui(document):
         else:
             document.add(title.strip(), day)
 
-    def synchronize():
+    def synchronize(enable_background=False):
         endpoint = simpledialog.askstring("Synchronization", "HTTPS snapshot URL", parent=window,
                                           initialvalue=document.endpoint or "https://")
         if not endpoint:
@@ -244,7 +282,21 @@ def gui(document):
             return {True: "device", False: "server", None: None}[choice]
 
         if document.sync(endpoint.strip(), token, decide):
+            if enable_background:
+                background_credentials(save=(endpoint.strip(), token))
+                if not systemd_user("enable", "--now", "taskfern-sync.timer"):
+                    background_credentials(clear=True)
+                    raise ValueError("Could not start the desktop synchronization timer.")
             messagebox.showinfo("Taskfern", "Synchronization complete.")
+
+    def configure_background():
+        if systemd_user("is-enabled", "taskfern-sync.timer"):
+            if not systemd_user("disable", "--now", "taskfern-sync.timer"):
+                raise ValueError("Could not stop the desktop synchronization timer.")
+            systemd_user("stop", "taskfern-sync.service")
+            background_credentials(clear=True)
+        else:
+            synchronize(enable_background=True)
 
     def delete(task_id):
         if messagebox.askyesno("Taskfern", "Move this task to trash?"):
@@ -255,28 +307,50 @@ def gui(document):
             action(int(tasks.selection()[0]))
 
     def run(action):
+        nonlocal document
         try:
-            action()
+            with data_lock.open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                document = Document(path)
+                action()
+        except BlockingIOError:
+            messagebox.showinfo("Taskfern", "Background synchronization is in progress. Try again shortly.")
         except urllib.error.HTTPError as error:
             messagebox.showerror("Taskfern", f"Synchronization failed (HTTP {error.code}).")
         except (OSError, ValueError) as error:
             messagebox.showerror("Taskfern", str(error))
         refresh()
 
+    def reload_if_changed():
+        nonlocal document, last_update
+        stamp = path.stat().st_mtime_ns if path.exists() else None
+        if stamp != last_update:
+            last_update = stamp
+            selected = tasks.selection()
+            document = Document(path)
+            refresh()
+            if selected and tasks.exists(selected[0]):
+                tasks.selection_set(selected[0])
+        window.after(3000, reload_if_changed)
+
     for label, action in (
         ("Add", edit), ("Edit", lambda: edit(True)), ("Complete / reopen", lambda: selected_action(document.toggle)),
         ("Trash", lambda: selected_action(delete)), ("Synchronize", synchronize),
+        ("Background sync", configure_background),
     ):
         ttk.Button(buttons, text=label, command=lambda action=action: run(action)).pack(side="left", padx=3)
     refresh()
+    last_update = None
+    window.after(3000, reload_if_changed)
     window.mainloop()
 
 
 def main():
     state = Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share"))) / "taskfern"
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = state / "state.json"
     if sys.argv[1:] == ["--agenda"]:
-        document = Document(state / "state.json")
+        document = Document(path)
         today = dt.date.today().isoformat()
         tasks = [{"title": row["title"], "date": row["dueDate"], "time": row.get("dueTime")}
                  for row in document.agenda(today)[:12]]
@@ -284,12 +358,22 @@ def main():
                    for row in document.lessons(today)[:12]]
         print(json.dumps({"tasks": tasks, "lessons": lessons}, ensure_ascii=False))
         return
+    if sys.argv[1:] == ["--sync-background"]:
+        try:
+            endpoint, token = background_credentials()
+            with (state / "data.lock").open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                if not Document(path).sync(endpoint, token, lambda _: None):
+                    print("Taskfern: a conflict requires manual synchronization.", file=sys.stderr)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            print("Taskfern: synchronization deferred; check the network and desktop keyring.", file=sys.stderr)
+        return
     with (state / "lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return
-        gui(Document(state / "state.json"))
+        gui(path, state / "data.lock")
 
 
 if __name__ == "__main__":

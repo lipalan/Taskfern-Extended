@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.riyadmondol2006.taskfern.R
 import com.riyadmondol2006.taskfern.TaskfernApp
 import com.riyadmondol2006.taskfern.backup.SnapshotSync
+import com.riyadmondol2006.taskfern.backup.SnapshotSyncSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -35,11 +36,14 @@ import kotlinx.coroutines.launch
 internal fun SnapshotSyncPanel(enabled: Boolean) {
     val context = LocalContext.current.applicationContext as TaskfernApp
     val sync = remember(context) { SnapshotSync(context, context.container) }
+    val background = remember(context) { SnapshotSyncSettings(context) }
     val scope = rememberCoroutineScope()
-    var endpoint by rememberSaveable { mutableStateOf("") }
+    var endpoint by rememberSaveable { mutableStateOf(background.endpoint.orEmpty()) }
     var token by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<Int?>(null) }
+    var backgroundEnabled by remember { mutableStateOf(background.enabled) }
+    var backgroundStatus by remember { mutableStateOf(background.status) }
     var conflict by remember { mutableStateOf<SnapshotSync.Conflict?>(null) }
     var recoveryAvailable by remember { mutableStateOf(false) }
     LaunchedEffect(busy) {
@@ -58,12 +62,25 @@ internal fun SnapshotSyncPanel(enabled: Boolean) {
         }
     }
 
-    fun run(resolution: Pair<SnapshotSync.Conflict, SnapshotSync.Choice>? = null) {
+    fun run(resolution: Pair<SnapshotSync.Conflict, SnapshotSync.Choice>? = null, enableBackground: Boolean = false) {
         busy = true
         scope.launch {
             try {
-                conflict = sync.synchronize(endpoint, token, resolution)
+                val credentials = if (token.isNotBlank()) endpoint.trim() to token else {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { background.credentials() }
+                        ?: error("No synchronization credentials")
+                }
+                conflict = sync.synchronize(credentials.first, credentials.second, resolution)
                 status = if (conflict == null) R.string.sync_done else null
+                if (conflict == null && enableBackground) {
+                    background.enable(credentials.first, credentials.second)
+                    backgroundEnabled = true
+                    token = ""
+                }
+                if (conflict == null && backgroundEnabled) {
+                    background.record("synced")
+                    backgroundStatus = background.status
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -82,9 +99,33 @@ internal fun SnapshotSyncPanel(enabled: Boolean) {
                 label = { Text(stringResource(R.string.sync_token)) }, singleLine = true, enabled = !busy,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 visualTransformation = PasswordVisualTransformation())
-            Button(onClick = { run() }, enabled = enabled && !busy && endpoint.isNotBlank() && token.isNotBlank()) {
+            Button(onClick = { run() }, enabled = enabled && !busy && endpoint.isNotBlank() &&
+                (token.isNotBlank() || backgroundEnabled && endpoint == background.endpoint)) {
                 Text(stringResource(R.string.sync_now))
             }
+            if (backgroundEnabled) {
+                TextButton(onClick = {
+                    busy = true
+                    scope.launch {
+                        try {
+                            background.disable()
+                            backgroundEnabled = false
+                            backgroundStatus = null
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            status = R.string.sync_failed
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }, enabled = enabled && !busy) { Text(stringResource(R.string.sync_background_stop)) }
+            } else {
+                TextButton(onClick = { run(enableBackground = true) },
+                    enabled = enabled && !busy && endpoint.isNotBlank() && token.isNotBlank()
+                ) { Text(stringResource(R.string.sync_background_start)) }
+            }
+            if (backgroundStatus == "conflict") Text(stringResource(R.string.sync_background_conflict))
             if (recoveryAvailable) {
                 TextButton(onClick = { exportRecovery.launch("taskfern-sync-recovery.json") }, enabled = enabled && !busy) {
                     Text(stringResource(R.string.sync_export_recovery))

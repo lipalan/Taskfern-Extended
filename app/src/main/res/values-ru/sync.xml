@@ -11,4 +11,7 @@
     <string name="sync_export_recovery">Экспортировать последнюю копию восстановления</string>
     <string name="sync_recovery_exported">Копия восстановления экспортирована</string>
     <string name="sync_recovery_failed">Не удалось экспортировать копию восстановления</string>
+    <string name="sync_background_start">Включить фоновую синхронизацию</string>
+    <string name="sync_background_stop">Выключить фоновую синхронизацию</string>
+    <string name="sync_background_conflict">Фоновая синхронизация обнаружила конфликт. Запустите синхронизацию вручную для проверки.</string>
 </resources>

@@ -18,7 +18,7 @@ Taskfern is built to keep your plans on your phone.
 - **No ads, analytics, crash reporters or trackers.** No Google Play services or Firebase are included.
 - **Local by default.** Tasks, lists, shopping lists, routines, templates and settings are stored in the app's
   private storage on your device. Optional self-hosted synchronization sends backup-format data and cached classes
-  over HTTPS to the server you enter, only when you tap Synchronize. Launcher settings, university preferences
+  over HTTPS to the server you enter, when you tap Synchronize or enable periodic background sync. Launcher settings, university preferences
   and lesson notes are not sent. The server stores synchronized data in plaintext.
 - **Android cloud backup is turned off** for Taskfern (`allowBackup="false"` and data-extraction rules exclude
   everything), so your data is not copied to a cloud account behind your back.

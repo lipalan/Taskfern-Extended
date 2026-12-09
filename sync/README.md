@@ -2,11 +2,15 @@
 
 This is an optional, single-account service for devices you own. Issue a random
 shared token (at least 32 alphanumeric characters); enter it and the same HTTPS
-snapshot URL on each device. The token grants full account access and is kept
-in memory by the clients. Sync runs on demand; data stays usable offline.
+snapshot URL on each device. The token grants full account access. For manual
+sync it is kept in memory; background sync stores it with Android Keystore
+or the Debian desktop keyring. Offline edits stay on the device until sync.
 
 On Android open **Settings → Backup → Self-hosted synchronization**. On Debian
 install the `.deb`, open **Taskfern Extended**, and choose **Synchronize**.
+To opt into periodic sync, use **Enable background synchronization** on
+Android or **Background sync** on Debian (requires `libsecret-tools`, an
+unlocked Secret Service keyring and a systemd user session).
 In Plasma 6 add **Taskfern Agenda** to a panel or desktop. The applet reads the
 local copy, including today’s classes and overdue/current tasks.
 
@@ -16,16 +20,18 @@ edits basic tasks; other collections and classes are carried through. Device
 settings, lesson notes, university preferences and launcher widget settings
 stay local. Android remains the source for fetching the university timetable.
 
-A revision check prevents concurrent overwrites. When both sides changed
-offline, choose a complete version; the client saves the rejected version in
+A revision check prevents concurrent overwrites. The server uses up to eight
+recent revisions to merge independent record and field changes. Colliding
+new IDs, competing changes to the same field and ambiguous deletions require
+a manual choice. The client saves the rejected version in
 a private `conflict-*.json` file (Debian) or its private recovery directory
-(Android; export the latest copy from the synchronization section). There is no automatic field merge. Back up existing data before
+(Android; export the latest copy from the synchronization section). Back up existing data before
 pairing devices, and seed the server from the device whose data you want to keep.
 
 ## Deployment preparation
 
-Run `python3 -m unittest discover -s sync -v` locally. Copy `server.py` to
-`/usr/local/lib/taskfern-sync/server.py` and the example service to
+Run `python3 -m unittest discover -s sync -v` locally. Copy `server.py` and
+`merge.py` to `/usr/local/lib/taskfern-sync/` and the example service to
 `/etc/systemd/system/taskfern-sync.service`. Create a root-owned credential file
 outside the repository with mode `0600`; for example, generate it using
 `openssl rand -hex 32` inside a root shell with `umask 077`. Install it at

@@ -15,6 +15,8 @@ install -Dm755 sync/desktop.py "$package/usr/bin/taskfern-extended"
 install -Dm644 desktop/taskfern-extended.desktop \
     "$package/usr/share/applications/taskfern-extended.desktop"
 install -Dm644 LICENSE "$package/usr/share/doc/taskfern-extended/copyright"
+install -Dm644 desktop/taskfern-sync.service "$package/usr/lib/systemd/user/taskfern-sync.service"
+install -Dm644 desktop/taskfern-sync.timer "$package/usr/lib/systemd/user/taskfern-sync.timer"
 install -Dm644 desktop/plasma/metadata.json \
     "$package/usr/share/plasma/plasmoids/org.taskfern.agenda/metadata.json"
 install -Dm644 desktop/plasma/contents/ui/main.qml \
@@ -28,7 +30,7 @@ Maintainer: Taskfern Extended contributors
 Section: office
 Priority: optional
 Depends: python3, python3-tk
-Suggests: plasma-workspace (>= 6), qml6-module-org-kde-plasma-plasma5support
+Suggests: plasma-workspace (>= 6), qml6-module-org-kde-plasma-plasma5support, libsecret-tools
 Description: Offline Taskfern task and schedule client for Debian
  Includes the desktop client and Taskfern Agenda widget for Plasma 6.
 EOF

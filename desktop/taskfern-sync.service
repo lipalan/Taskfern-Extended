@@ -1,0 +1,8 @@
+[Unit]
+Description=Synchronize Taskfern Extended with its configured server
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/taskfern-extended --sync-background
+UMask=0077
+NoNewPrivileges=yes

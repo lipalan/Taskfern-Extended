@@ -11,4 +11,7 @@
     <string name="sync_export_recovery">Export latest recovery copy</string>
     <string name="sync_recovery_exported">Recovery copy exported</string>
     <string name="sync_recovery_failed">Could not export the recovery copy</string>
+    <string name="sync_background_start">Enable background synchronization</string>
+    <string name="sync_background_stop">Disable background synchronization</string>
+    <string name="sync_background_conflict">Background synchronization found a conflict. Synchronize now to review it.</string>
 </resources>

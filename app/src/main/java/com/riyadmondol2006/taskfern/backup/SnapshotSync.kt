@@ -69,6 +69,17 @@ class SnapshotSync(private val context: Context, private val container: AppConta
                 remote.revision == previousRevision && localHash != previousHash -> Choice.DEVICE
                 remote.revision == previousRevision -> return@withLock null
                 remoteFile != null && localHash == previousHash -> Choice.SERVER
+                remoteFile != null && previousRevision != null -> {
+                    val candidate = request(uri, token, previousRevision, local, "POST")
+                    val candidateBody = candidate.body ?: return@withLock conflict
+                    val merged = (BackupCodec.decode(candidateBody) as? BackupReadResult.Success)?.file
+                        ?: return@withLock conflict
+                    val incoming = BackupMapper.fromBackup(merged)
+                    val lessons = merged.universityLessons?.map(SyncLesson::toLesson)
+                    val saved = request(uri, token, candidate.revision, candidateBody)
+                    applyRemote(key, localHash, saved.revision, incoming, lessons)
+                    return@withLock null
+                }
                 else -> return@withLock conflict
             }
             when (choice) {
@@ -79,27 +90,41 @@ class SnapshotSync(private val context: Context, private val container: AppConta
                 }
                 Choice.SERVER -> {
                     if (remoteFile == null) throw IOException("The server has no snapshot")
-                    val applied = container.database.withTransaction {
-                        if (hash(capture()) != localHash) return@withTransaction null
-                        if (resolution != null) preserve(local)
-                        store.replace(BackupMapper.fromBackup(remoteFile))
-                        remoteFile.universityLessons?.let { rows ->
-                            require(rows.distinctBy { it.id }.size == rows.size)
-                            val lessons = rows.map(SyncLesson::toLesson)
-                            container.database.universityDao().clearForSync()
-                            container.database.universityDao().upsert(lessons)
-                        }
-                        hash(capture())
-                    } ?: throw IOException("Local data changed; retry synchronization")
-                    record(key, applied, remote.revision)
-                    container.reminders.rescheduleAll(catchUp = false)
-                    LessonReminder.arm(context)
-                    container.widgets.refreshAll()
-                    container.scheduleDailyWork()
+                    applyRemote(
+                        key, localHash, remote.revision, BackupMapper.fromBackup(remoteFile),
+                        remoteFile.universityLessons?.map(SyncLesson::toLesson),
+                        local.takeIf { resolution != null },
+                    )
                 }
             }
             null
         }
+    }
+
+    private suspend fun applyRemote(
+        key: String,
+        localHash: String,
+        revision: String,
+        incoming: DatabaseSnapshot,
+        lessons: List<com.riyadmondol2006.taskfern.university.Lesson>?,
+        recovery: String? = null,
+    ) {
+        val applied = container.database.withTransaction {
+            if (hash(capture()) != localHash) return@withTransaction null
+            recovery?.let(::preserve)
+            store.replace(incoming)
+            lessons?.let {
+                require(it.distinctBy { lesson -> lesson.id }.size == it.size)
+                container.database.universityDao().clearForSync()
+                container.database.universityDao().upsert(it)
+            }
+            hash(capture())
+        } ?: throw IOException("Local data changed; retry synchronization")
+        record(key, applied, revision)
+        container.reminders.rescheduleAll(catchUp = false)
+        LessonReminder.arm(context)
+        container.widgets.refreshAll()
+        container.scheduleDailyWork()
     }
 
     private suspend fun capture(): String = container.database.withTransaction {
@@ -132,7 +157,10 @@ class SnapshotSync(private val context: Context, private val container: AppConta
 
     private data class Remote(val revision: String, val body: String?)
 
-    private fun request(uri: URI, token: String, revision: String? = null, body: String? = null): Remote {
+    private fun request(
+        uri: URI, token: String, revision: String? = null, body: String? = null,
+        method: String = if (body == null) "GET" else "PUT",
+    ): Remote {
         val connection = uri.toURL().openConnection() as HttpsURLConnection
         try {
             connection.instanceFollowRedirects = false
@@ -142,7 +170,7 @@ class SnapshotSync(private val context: Context, private val container: AppConta
             if (body != null) {
                 val bytes = body.toByteArray()
                 require(bytes.size <= LIMIT)
-                connection.requestMethod = "PUT"
+                connection.requestMethod = method
                 connection.doOutput = true
                 connection.setRequestProperty("If-Match", revision)
                 connection.setRequestProperty("Content-Type", "application/json")
@@ -150,6 +178,7 @@ class SnapshotSync(private val context: Context, private val container: AppConta
                 connection.outputStream.use { it.write(bytes) }
             }
             val status = connection.responseCode
+            if (method == "POST" && (status == 409 || status == 501)) return Remote("", null)
             if (status != 200 && status != 204) throw IOException("Synchronization HTTP $status")
             val tag = connection.getHeaderField("ETag") ?: throw IOException("Missing revision")
             val text = if (status == 200) connection.inputStream.use { input ->
