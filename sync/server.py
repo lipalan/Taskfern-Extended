@@ -4,6 +4,7 @@ import argparse
 import hmac
 import json
 import os
+import secrets
 import sqlite3
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -70,7 +71,8 @@ class Handler(BaseHTTPRequestHandler):
             if (len(body) != length or not isinstance(value, dict)
                     or value.get("format") != "taskfern-backup"
                     or type(value.get("version")) is not int or value["version"] != 1
-                    or value.get("exportedAt") != 0 or value.get("settings") is not None):
+                    or type(value.get("exportedAt")) is not int or value["exportedAt"] != 0
+                    or value.get("settings") is not None):
                 raise ValueError("Invalid snapshot envelope")
         except (ValueError, RecursionError):
             self.reply(400)
@@ -83,7 +85,7 @@ class Handler(BaseHTTPRequestHandler):
             elif expected != f'"{revision}"':
                 status = 412
             else:
-                revision += 1
+                revision = secrets.token_hex(16)
                 db.execute("UPDATE snapshot SET rev = ?, body = ?", (revision, body))
                 status = 204
         self.reply(status, revision)
@@ -96,8 +98,8 @@ class SyncServer(ThreadingHTTPServer):
         self.authorization = f"Bearer {token}".encode()
         self.database = database
         with closing(sqlite3.connect(database)) as db, db:
-            db.execute("CREATE TABLE IF NOT EXISTS snapshot (rev INTEGER NOT NULL, body BLOB)")
-            db.execute("INSERT INTO snapshot SELECT 0, NULL WHERE NOT EXISTS (SELECT 1 FROM snapshot)")
+            db.execute("CREATE TABLE IF NOT EXISTS snapshot (rev TEXT NOT NULL, body BLOB)")
+            db.execute("INSERT INTO snapshot SELECT '0', NULL WHERE NOT EXISTS (SELECT 1 FROM snapshot)")
         super().__init__(("127.0.0.1", port), Handler)
 
 

@@ -1,8 +1,10 @@
 package com.riyadmondol2006.taskfern.backup
 
 import android.content.Context
+import android.net.Uri
 import androidx.room.withTransaction
 import com.riyadmondol2006.taskfern.AppContainer
+import com.riyadmondol2006.taskfern.university.LessonReminder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -13,13 +15,27 @@ import java.net.URI
 import java.security.MessageDigest
 import javax.net.ssl.HttpsURLConnection
 
-class SnapshotSync(context: Context, private val container: AppContainer) {
+class SnapshotSync(private val context: Context, private val container: AppContainer) {
     private val state = context.getSharedPreferences("snapshot_sync", Context.MODE_PRIVATE)
     private val rescue = context.noBackupFilesDir.resolve("sync-conflicts")
     private val store = BackupStore(container.database)
 
     data class Conflict(val remoteRevision: String, val localHash: String)
     enum class Choice { DEVICE, SERVER }
+
+    private fun latestRecovery() = rescue.listFiles()?.filter { it.extension == "json" }
+        ?.maxByOrNull { it.lastModified() }
+
+    suspend fun hasRecovery() = withContext(Dispatchers.IO) { latestRecovery() != null }
+
+    suspend fun exportRecovery(uri: Uri) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val file = latestRecovery() ?: throw IOException("No recovery copy")
+            val output = context.contentResolver.openOutputStream(uri, "wt")
+                ?: throw IOException("Could not open recovery destination")
+            output.use { target -> file.inputStream().use { it.copyTo(target) } }
+        }
+    }
 
     suspend fun synchronize(
         endpoint: String,
@@ -77,6 +93,7 @@ class SnapshotSync(context: Context, private val container: AppContainer) {
                     } ?: throw IOException("Local data changed; retry synchronization")
                     record(key, applied, remote.revision)
                     container.reminders.rescheduleAll(catchUp = false)
+                    LessonReminder.arm(context)
                     container.widgets.refreshAll()
                     container.scheduleDailyWork()
                 }
@@ -93,8 +110,18 @@ class SnapshotSync(context: Context, private val container: AppContainer) {
 
     private fun preserve(snapshot: String) {
         rescue.mkdirs()
-        val file = java.io.File.createTempFile("snapshot-", ".json", rescue)
-        file.writeText(snapshot)
+        val file = java.io.File.createTempFile("snapshot-", ".tmp", rescue)
+        try {
+            file.outputStream().use {
+                it.write(snapshot.toByteArray())
+                it.fd.sync()
+            }
+            if (!file.renameTo(file.resolveSibling("${file.nameWithoutExtension}.json"))) {
+                throw IOException("Could not save recovery copy")
+            }
+        } finally {
+            file.delete()
+        }
     }
 
     private fun record(key: String, hash: String, revision: String) {

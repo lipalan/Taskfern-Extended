@@ -6,7 +6,7 @@ version=${1:-0.1.0}
 output=${2:-"$source_dir/release-dist"}
 mkdir -p "$output"
 output=$(CDPATH= cd -- "$output" && pwd)
-cd "$(dirname "$0")/.."
+cd "$source_dir"
 root=$(mktemp -d)
 trap 'rm -r -- "$root"' EXIT
 package="$root/taskfern-extended"

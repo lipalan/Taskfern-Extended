@@ -19,7 +19,7 @@ stay local. Android remains the source for fetching the university timetable.
 A revision check prevents concurrent overwrites. When both sides changed
 offline, choose a complete version; the client saves the rejected version in
 a private `conflict-*.json` file (Debian) or its private recovery directory
-(Android). There is no automatic field merge. Back up existing data before
+(Android; export the latest copy from the synchronization section). There is no automatic field merge. Back up existing data before
 pairing devices, and seed the server from the device whose data you want to keep.
 
 ## Deployment preparation

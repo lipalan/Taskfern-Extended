@@ -53,6 +53,8 @@ class Document:
         })
 
     def add(self, title, day):
+        if not title.strip() or len(title.encode("utf-16-le")) // 2 > 100_000:
+            raise ValueError("Invalid task title.")
         tasks = self.snapshot.setdefault("tasks", [])
         now = time.time_ns() // 1_000_000
         task = {"id": max((row["id"] for row in tasks), default=0) + 1,
@@ -209,6 +211,8 @@ def gui(document):
         title = simpledialog.askstring("Taskfern", "Task title", initialvalue=task.get("title", ""), parent=window)
         if not title or not title.strip():
             return
+        if len(title.encode("utf-16-le")) // 2 > 100_000:
+            raise ValueError("Task title is too long.")
         day = simpledialog.askstring("Taskfern", "Due date (YYYY-MM-DD, or empty)", parent=window,
                                      initialvalue=task.get("dueDate") or "")
         if day is None:

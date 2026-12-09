@@ -1,5 +1,7 @@
 package com.riyadmondol2006.taskfern.ui.settings
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -9,6 +11,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +38,22 @@ internal fun SnapshotSyncPanel(enabled: Boolean) {
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<Int?>(null) }
     var conflict by remember { mutableStateOf<SnapshotSync.Conflict?>(null) }
+    var recoveryAvailable by remember { mutableStateOf(false) }
+    LaunchedEffect(busy) {
+        if (!busy) recoveryAvailable = sync.hasRecovery()
+    }
+    val exportRecovery = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            try {
+                sync.exportRecovery(uri)
+                status = R.string.sync_recovery_exported
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                status = R.string.sync_recovery_failed
+            }
+        }
+    }
 
     fun run(resolution: Pair<SnapshotSync.Conflict, SnapshotSync.Choice>? = null) {
         busy = true
@@ -61,6 +80,11 @@ internal fun SnapshotSyncPanel(enabled: Boolean) {
                 visualTransformation = PasswordVisualTransformation())
             Button(onClick = { run() }, enabled = enabled && !busy && endpoint.isNotBlank() && token.isNotBlank()) {
                 Text(stringResource(R.string.sync_now))
+            }
+            if (recoveryAvailable) {
+                TextButton(onClick = { exportRecovery.launch("taskfern-sync-recovery.json") }, enabled = enabled && !busy) {
+                    Text(stringResource(R.string.sync_export_recovery))
+                }
             }
             status?.let { Text(stringResource(it)) }
         }

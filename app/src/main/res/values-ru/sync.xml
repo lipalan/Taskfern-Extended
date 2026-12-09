@@ -8,4 +8,7 @@
     <string name="sync_conflict_message">Выберите нужную версию. Вторая версия сохранится в закрытой папке восстановления на этом устройстве.</string>
     <string name="sync_keep_device">Оставить данные устройства</string>
     <string name="sync_keep_server">Оставить данные сервера</string>
+    <string name="sync_export_recovery">Экспортировать последнюю копию восстановления</string>
+    <string name="sync_recovery_exported">Копия восстановления экспортирована</string>
+    <string name="sync_recovery_failed">Не удалось экспортировать копию восстановления</string>
 </resources>
