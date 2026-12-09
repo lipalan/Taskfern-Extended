@@ -218,6 +218,8 @@ fun BackupScreen(nav: AppNavigator) {
                 onReplace = { confirmReplace = true },
             )
 
+            SnapshotSyncPanel(enabled = !busy)
+
             SettingsGroup(stringResource(R.string.backup_section_export)) {
                 ActionBlock(
                     icon = Icons.Outlined.FileDownload,

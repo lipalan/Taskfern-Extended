@@ -1,0 +1,14 @@
+{
+  "KPackageStructure": "Plasma/Applet",
+  "X-Plasma-API-Minimum-Version": "6.0",
+  "KPlugin": {
+    "Id": "org.taskfern.agenda",
+    "Name": "Taskfern Agenda",
+    "Name[ru]": "Расписание Taskfern",
+    "Description": "Offline tasks and lessons from Taskfern Extended",
+    "Description[ru]": "Задачи и занятия из Taskfern Extended",
+    "Icon": "view-calendar-day",
+    "Category": "Date and Time",
+    "License": "MIT"
+  }
+}

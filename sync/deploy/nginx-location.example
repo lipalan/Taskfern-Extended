@@ -1,0 +1,7 @@
+# Include only inside a server block with a trusted TLS certificate.
+location = /v1/snapshot {
+    client_max_body_size 16m;
+    access_log off;
+    proxy_cache off;
+    proxy_pass http://127.0.0.1:8765;
+}

@@ -33,3 +33,5 @@ release-dist/
 
 # Local parallel worktrees
 .worktrees/
+__pycache__/
+*.deb

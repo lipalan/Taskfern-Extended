@@ -20,6 +20,22 @@ defaults:
     shell: bash
 
 jobs:
+  debian:
+    name: Test synchronization and build DEB
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Test synchronization
+        run: python3 -m unittest discover -s sync -v
+      - name: Build and verify package
+        run: |
+          sh desktop/build-deb.sh "0.1.0+ci.${GITHUB_RUN_NUMBER}"
+          dpkg-deb --contents release-dist/*.deb
+      - uses: actions/upload-artifact@v7
+        with:
+          name: taskfern-deb
+          path: release-dist/*.deb
+          if-no-files-found: error
   verify:
     name: Test, lint and build
     runs-on: ubuntu-latest

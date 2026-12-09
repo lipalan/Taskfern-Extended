@@ -37,6 +37,7 @@ data class BackupFile(
     val routineChecks: List<BackupRoutineCheck> = emptyList(),
     val templates: List<BackupTemplate> = emptyList(),
     val focusSessions: List<BackupFocusSession> = emptyList(),
+    val universityLessons: List<SyncLesson>? = null,
 ) {
     companion object {
         const val FORMAT = "taskfern-backup"

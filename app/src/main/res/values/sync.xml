@@ -1,0 +1,11 @@
+<resources>
+    <string name="sync_title">Self-hosted synchronization</string>
+    <string name="sync_token">Access token</string>
+    <string name="sync_now">Synchronize now</string>
+    <string name="sync_done">Synchronization complete</string>
+    <string name="sync_failed">Synchronization failed. Check the URL, token or connection and retry.</string>
+    <string name="sync_conflict">Two versions of your data</string>
+    <string name="sync_conflict_message">Choose which version to use. The other version is saved in this device’s private recovery directory.</string>
+    <string name="sync_keep_device">Use device</string>
+    <string name="sync_keep_server">Use server</string>
+</resources>

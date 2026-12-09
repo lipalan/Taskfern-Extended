@@ -1,0 +1,11 @@
+<resources>
+    <string name="sync_title">Синхронизация через свой сервер</string>
+    <string name="sync_token">Токен доступа</string>
+    <string name="sync_now">Синхронизировать</string>
+    <string name="sync_done">Синхронизация завершена</string>
+    <string name="sync_failed">Не удалось синхронизировать. Проверьте адрес, токен и подключение, затем повторите попытку.</string>
+    <string name="sync_conflict">Две версии данных</string>
+    <string name="sync_conflict_message">Выберите нужную версию. Вторая версия сохранится в закрытой папке восстановления на этом устройстве.</string>
+    <string name="sync_keep_device">Оставить данные устройства</string>
+    <string name="sync_keep_server">Оставить данные сервера</string>
+</resources>

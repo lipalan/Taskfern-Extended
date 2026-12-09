@@ -9,6 +9,12 @@ data class LessonStart(val date: LocalDate, val start: LocalTime, val subgroup: 
 
 @Dao
 interface UniversityDao {
+    @Query("SELECT * FROM university_events ORDER BY id")
+    suspend fun exportForSync(): List<Lesson>
+
+    @Query("DELETE FROM university_events")
+    suspend fun clearForSync()
+
     @Upsert suspend fun upsert(lessons: List<Lesson>)
     @Query("SELECT * FROM university_events WHERE groupName=:groupName ORDER BY date, start, subject")
     suspend fun snapshot(groupName: String): List<Lesson>

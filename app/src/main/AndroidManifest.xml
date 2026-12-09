@@ -3,7 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Used only for the optional update check: one HTTPS request to api.github.com, at most once a day, after the user
-         agrees. Tasks and settings never leave the phone. verifyOfflineManifest fails the build if any other network,
+         agrees. Optional self-hosted synchronization uses this same permission. verifyOfflineManifest fails the build if any other network,
          broad-storage or advertising permission appears. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Taskfern Extended
+Comment=Offline tasks and university schedule
+Comment[ru]=Задачи и расписание в офлайн-режиме
+Exec=taskfern-extended
+Icon=view-calendar-day
+Terminal=false
+Categories=Office;ProjectManagement;

@@ -1,0 +1,18 @@
+[Unit]
+Description=Taskfern Extended synchronization
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/lib/taskfern-sync/server.py --database /var/lib/taskfern-sync/snapshot.sqlite
+DynamicUser=yes
+StateDirectory=taskfern-sync
+StateDirectoryMode=0700
+LoadCredential=sync-token:/etc/taskfern-sync/sync-token
+Restart=on-failure
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

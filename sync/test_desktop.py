@@ -1,0 +1,65 @@
+import os
+import ssl
+import subprocess
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from desktop import Document
+from server import SyncServer
+
+
+class DesktopTest(unittest.TestCase):
+    def test_persistent_offline_edits(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "state.json"
+            document = Document(path)
+            task = document.add("Offline", "2026-12-10")
+            document.toggle(task["id"])
+            reloaded = Document(path)
+            self.assertTrue(reloaded.snapshot["tasks"][0]["completed"])
+            reloaded.delete(task["id"])
+            self.assertEqual(Document(path).agenda("2026-12-10"), [])
+
+    def test_two_devices_exchange_over_tls_and_recover_conflict(self):
+        destination = tempfile.TemporaryDirectory()
+        self.addCleanup(destination.cleanup)
+        root = Path(destination.name)
+        cert, key = root / "cert.pem", root / "key.pem"
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                        "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1",
+                        "-keyout", str(key), "-out", str(cert)], check=True, capture_output=True)
+        token = "localTest" * 5
+        server = SyncServer(0, root / "server.sqlite", token)
+        self.addCleanup(server.server_close)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(cert, key)
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        url = f"https://127.0.0.1:{server.server_port}/v1/snapshot"
+        first = Document(root / "first/state.json")
+        second = Document(root / "second/state.json")
+
+        def unexpected_conflict(_):
+            self.fail("Unexpected merge conflict")
+
+        with patch.dict(os.environ, {"SSL_CERT_FILE": str(cert), "no_proxy": "127.0.0.1"}):
+            task = first.add("Offline example", None)
+            first.sync(url, token, unexpected_conflict)
+            second.sync(url, token, unexpected_conflict)
+            self.assertEqual(second.task(task["id"])["title"], "Offline example")
+            second.toggle(task["id"])
+            second.sync(url, token, unexpected_conflict)
+            first.sync(url, token, unexpected_conflict)
+            self.assertTrue(first.task(task["id"])["completed"])
+            first.update(first.task(task["id"]), title="First device")
+            second.update(second.task(task["id"]), title="Second device")
+            first.sync(url, token, unexpected_conflict)
+            self.assertFalse(second.sync(url, token, lambda _: None))
+            self.assertEqual(second.task(task["id"])["title"], "Second device")
+            self.assertTrue(second.sync(url, token, lambda _: "server"))
+            self.assertEqual(second.task(task["id"])["title"], "First device")
+            self.assertEqual(len(list(second.path.parent.glob("conflict-*.json"))), 1)

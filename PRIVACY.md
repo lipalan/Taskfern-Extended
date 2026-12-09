@@ -16,8 +16,10 @@ Taskfern is built to keep your plans on your phone.
 - **App permissions.** A build check fails if any dependency adds network-state, Wi-Fi-state, broad storage or
   advertising-ID permissions.
 - **No ads, analytics, crash reporters or trackers.** No Google Play services or Firebase are included.
-- **Your data stays local.** Tasks, lists, shopping lists, routines, templates and settings are stored in the app's
-  private storage on your device.
+- **Local by default.** Tasks, lists, shopping lists, routines, templates and settings are stored in the app's
+  private storage on your device. Optional self-hosted synchronization sends backup-format data and cached classes
+  over HTTPS to the server you enter, only when you tap Synchronize. Launcher settings, university preferences
+  and lesson notes are not sent. The server stores synchronized data in plaintext.
 - **Android cloud backup is turned off** for Taskfern (`allowBackup="false"` and data-extraction rules exclude
   everything), so your data is not copied to a cloud account behind your back.
 - **Backups are files you control.** *Settings → Backup & restore* writes a JSON file to a place you pick with the
@@ -33,6 +35,6 @@ Permissions Taskfern asks for:
 | Notifications | To show reminders, routine nudges, the optional daily agenda and focus-timer alerts |
 | Alarms & reminders (exact alarms) | To deliver a reminder at the minute you chose; without it reminders may arrive a few minutes late |
 | Run at startup | To re-arm your reminders after the phone restarts |
-| Internet (granted at install, no prompt) | Optional release checks and KNRTU timetable downloads |
+| Internet (granted at install, no prompt) | Optional release checks, KNRTU timetable downloads and self-hosted synchronization |
 
 If you have questions, open an issue at https://github.com/riyadmondol2006/Taskfern/issues.
