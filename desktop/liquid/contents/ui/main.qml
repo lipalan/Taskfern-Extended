@@ -18,7 +18,8 @@ PlasmoidItem {
     property var sample: ({})
     property var history: []
     property var rates: [0, 0]
-    property real cpu: 0
+    property var cpu: null
+    property var gpu: null
     readonly property string query: "taskfern-extended --liquid"
 
     Loader {
@@ -43,6 +44,15 @@ PlasmoidItem {
                     const ticks = next.cpuTotal - tile.sample.cpuTotal
                     if (ticks > 0)
                         tile.cpu = 100 * (1 - (next.cpuIdle - tile.sample.cpuIdle) / ticks)
+                    if (next.gpu !== null) {
+                        tile.gpu = next.gpu
+                    } else if (next.gpuIdleMs !== null && tile.sample.gpuIdleMs !== null
+                               && next.gpuIdleMs >= tile.sample.gpuIdleMs) {
+                        tile.gpu = Math.max(0, Math.min(100,
+                            100 * (1 - (next.gpuIdleMs - tile.sample.gpuIdleMs) / (elapsed * 1000))))
+                    } else {
+                        tile.gpu = null
+                    }
                     tile.history = tile.history.slice(-48).concat([tile.rates])
                 }
                 tile.sample = next
@@ -140,7 +150,7 @@ PlasmoidItem {
                 model: [
                     ["CPU", tile.cpu, "cpu-symbolic"],
                     ["RAM", tile.sample.ram, "memory-symbolic"],
-                    ["GPU", tile.sample.gpu, "video-display-symbolic"]
+                    ["GPU", tile.gpu, "video-display-symbolic"]
                 ]
                 RowLayout {
                     required property var modelData
@@ -159,7 +169,9 @@ PlasmoidItem {
                         }
                     }
                     Caption {
-                        text: Number.isFinite(modelData[1]) ? Math.round(modelData[1]) + "%" : "—"
+                        text: Number.isFinite(modelData[1])
+                              ? (modelData[0] === "GPU" && tile.sample.gpu === null ? "≈" : "")
+                                + Math.round(modelData[1]) + "%" : "—"
                         Layout.preferredWidth: 42
                         horizontalAlignment: Text.AlignRight
                     }
@@ -268,7 +280,9 @@ PlasmoidItem {
                 Caption { text: "Следующая пара"; font.bold: true }
             }
             Repeater {
-                model: tile.sample.upcoming?.length ? tile.sample.upcoming : [{ title: "Занятий нет", time: "" }]
+                model: tile.sample.upcoming?.length ? tile.sample.upcoming : [{
+                    title: "Занятий нет", time: tile.sample.tasksDue ? "Задачи: " + tile.sample.tasksDue : ""
+                }]
                 Rectangle {
                     required property int index
                     required property var modelData

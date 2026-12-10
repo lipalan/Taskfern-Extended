@@ -1,3 +1,4 @@
+import datetime as dt
 import os
 import ssl
 import subprocess
@@ -13,6 +14,18 @@ from server import SyncServer
 
 
 class DesktopTest(unittest.TestCase):
+    def test_upcoming_uses_cached_lessons_and_excludes_finished_or_unconfirmed_rows(self):
+        with tempfile.TemporaryDirectory() as directory:
+            document = Document(Path(directory) / "state.json")
+            document.snapshot["universityLessons"] = [
+                dict(subject="Later", date="2026-12-11", start="09:00", end="10:00", status="scheduled"),
+                dict(subject="Finished", date="2026-12-10", start="09:00", end="10:00", status="scheduled"),
+                dict(subject="Current", date="2026-12-10", start="10:00", end="11:00", status="scheduled"),
+                dict(subject="Unconfirmed", date="2026-12-10", start="11:00", end="12:00", status="unconfirmed"),
+            ]
+            upcoming = document.upcoming_lessons(dt.datetime(2026, 12, 10, 10, 30))
+            self.assertEqual([lesson["subject"] for _, _, lesson in upcoming], ["Current", "Later"])
+
     def test_persistent_offline_edits(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "state.json"

@@ -90,12 +90,24 @@ class Document:
             key=lambda task: (task.get("dueDate") or "9999", task.get("dueTime") or "", task["id"]),
         )
 
-    def lessons(self, day):
+    def lessons(self, day=None):
         return sorted(
             (row for row in self.snapshot.get("universityLessons") or []
-             if row["date"] == day and row["status"] == "scheduled"),
-            key=lambda row: row["start"],
+             if row["status"] == "scheduled" and (day is None or row["date"] == day)),
+            key=lambda row: (row["date"], row["start"]),
         )
+
+    def upcoming_lessons(self, now):
+        periods = []
+        for lesson in self.lessons():
+            try:
+                start = dt.datetime.fromisoformat(f'{lesson["date"]}T{lesson["start"]}')
+                end = dt.datetime.fromisoformat(f'{lesson["date"]}T{lesson["end"]}')
+            except (KeyError, ValueError):
+                continue
+            if end > now:
+                periods.append((start, end, lesson))
+        return periods
 
     def preserve(self, snapshot):
         atomic_json(self.path.parent / f"conflict-{time.time_ns()}.json", snapshot)
@@ -352,7 +364,7 @@ def main():
     if sys.argv[1:] == ["--liquid"]:
         from liquid import desktop_sample
 
-        print(json.dumps(desktop_sample(Document(path).snapshot), ensure_ascii=False))
+        print(json.dumps(desktop_sample(Document(path)), ensure_ascii=False))
         return
     if sys.argv[1:] == ["--agenda"]:
         document = Document(path)
