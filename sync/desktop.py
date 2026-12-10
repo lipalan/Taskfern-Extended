@@ -118,6 +118,26 @@ class Document:
     def preserve(self, snapshot):
         atomic_json(self.path.parent / f"conflict-{time.time_ns()}.json", snapshot)
 
+    def without_orphan_reminders(self):
+        tasks = {task["id"] for task in self.snapshot.get("tasks", [])}
+        reminders = self.snapshot.get("reminders") or []
+        linked = [reminder for reminder in reminders if reminder.get("taskId") in tasks]
+        return {**self.snapshot, "reminders": linked} if linked != reminders else self.snapshot
+
+    def upload(self, remote, revision):
+        try:
+            return remote.exchange(revision, self.snapshot)[0]
+        except urllib.error.HTTPError as error:
+            if error.code != 422:
+                raise
+            repaired = self.without_orphan_reminders()
+            if repaired is self.snapshot:
+                raise
+            self.preserve(self.snapshot)
+            saved, _ = remote.exchange(revision, repaired)
+            self.snapshot = repaired
+            return saved
+
     def sync(self, endpoint, token, decide):
         remote = Remote(endpoint, token)
         revision, incoming = remote.exchange()
@@ -127,22 +147,25 @@ class Document:
         if incoming == self.snapshot:
             pass
         elif incoming is None and known_revision is None:
-            revision, _ = remote.exchange(revision, self.snapshot)
+            revision = self.upload(remote, revision)
         elif revision == known_revision and self.snapshot == baseline:
             return True
         elif revision == known_revision:
-            revision, _ = remote.exchange(revision, self.snapshot)
+            revision = self.upload(remote, revision)
         elif incoming is not None and (self.snapshot == baseline or self.snapshot == EMPTY):
             self.snapshot = incoming
         else:
             candidate = None
             if known_revision is not None and incoming is not None:
+                proposed = self.without_orphan_reminders()
                 try:
-                    expected, candidate = remote.exchange(known_revision, self.snapshot, method="POST")
+                    expected, candidate = remote.exchange(known_revision, proposed, method="POST")
                 except urllib.error.HTTPError as error:
                     if error.code not in (409, 501):
                         raise
             if candidate is not None:
+                if proposed is not self.snapshot:
+                    self.preserve(self.snapshot)
                 revision, _ = remote.exchange(expected, candidate)
                 self.snapshot = candidate
             else:
@@ -150,7 +173,7 @@ class Document:
                 if choice == "device":
                     if incoming is not None:
                         self.preserve(incoming)
-                    revision, _ = remote.exchange(revision, self.snapshot)
+                    revision = self.upload(remote, revision)
                 elif choice == "server" and incoming is not None:
                     self.preserve(self.snapshot)
                     self.snapshot = incoming

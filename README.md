@@ -2,7 +2,7 @@
 
 Taskfern Extended — форк [Taskfern](https://github.com/riyadmondol2006/Taskfern) от riyadmondol2006. Оригинал — офлайн-планировщик для Android с задачами и подзадачами, напоминаниями, календарём, покупками, привычками и виджетами.
 
-[Последний релиз, APK и SHA-256](https://github.com/Lol11110/Taskfern-Extended/releases/latest)
+[Релизы для Android и Debian: APK, DEB и SHA-256](https://github.com/lipalan/Taskfern-Extended/releases)
 
 ## Что добавили в Extended
 
@@ -29,7 +29,7 @@ Taskfern Extended — форк [Taskfern](https://github.com/riyadmondol2006/Tas
 
 APK Extended — отладочная сборка для Android 8 и новее. Она устанавливается рядом с оригинальным Taskfern и отображается как **Taskfern Extended**. Обновление поверх существующей отладочной сборки требует совпадения подписи. [Сборка из исходников и установка через ADB](docs/BUILD_AND_INSTALL.md)
 
-Для Debian установите `taskfern-extended_…_all.deb` из артефактов CI. Приложение доступно в меню, а в Plasma 6 можно добавить виджет **Расписание Taskfern**. Сборка из исходников: `sh desktop/build-deb.sh`.
+Для Debian установите пакет из релиза (`sudo apt install ./taskfern-extended_…_all.deb`). Артефакты CI доступны для тестирования изменений между релизами. Приложение доступно в меню, а в Plasma 6 можно добавить виджет **Расписание Taskfern**. Сборка из исходников: `sh desktop/build-deb.sh`.
 
 Для раскладки Liquid Plasma на первом экране запустите в сеансе Plasma:
 
@@ -41,5 +41,7 @@ qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript \
 Скрипт расставляет семь карточек. Обои, состав панелей и значки дока берутся из текущего сеанса. Карточка погоды использует свежий кеш Liquid Plasma. `≈` у GPU означает оценку по времени вне энергосберегающего режима Intel RC6; недоступные показатели обозначаются прочерком.
 
 Android и Debian могут обмениваться данными через [свой сервер синхронизации](sync/README.md). На Android эта настройка находится в разделе резервных копий.
+
+Перед установкой можно проверить загруженные файлы: поместите их рядом с `SHA256SUMS` и выполните `sha256sum --check SHA256SUMS`.
 
 [Хронология версий](CHANGELOG_EXTENDED.md) · [Формат Taskfern Plan](docs/PLAN_FORMAT.md) · [Лицензия MIT](LICENSE)

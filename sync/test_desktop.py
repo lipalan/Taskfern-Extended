@@ -14,6 +14,27 @@ from server import SyncServer
 
 
 class DesktopTest(unittest.TestCase):
+    def test_rejected_orphan_does_not_block_later_edits(self):
+        with tempfile.TemporaryDirectory() as directory:
+            document = Document(Path(directory) / "state.json")
+            task = document.add("Locally edited", None)
+            orphan = {"id": 2, "taskId": task["id"] + 1, "offsetMinutes": 5}
+            document.snapshot["reminders"] = [orphan]
+            document.save()
+            with patch("desktop.Remote") as remote:
+                exchange = remote.return_value.exchange
+                exchange.side_effect = [
+                    ('"0"', None),
+                    urllib.error.HTTPError(None, 422, "Invalid references", None, None),
+                    ('"1"', None),
+                ]
+                self.assertTrue(document.sync("https://example.invalid/v1/snapshot", "unused", lambda _: None))
+                self.assertEqual(exchange.call_args.args[1]["reminders"], [])
+            reloaded = Document(document.path)
+            self.assertEqual(reloaded.task(task["id"])["title"], "Locally edited")
+            self.assertEqual(reloaded.snapshot, reloaded.baseline)
+            self.assertEqual(len(list(document.path.parent.glob("conflict-*.json"))), 1)
+
     def test_upcoming_uses_cached_lessons_and_excludes_finished_or_unconfirmed_rows(self):
         with tempfile.TemporaryDirectory() as directory:
             document = Document(Path(directory) / "state.json")
@@ -94,3 +115,14 @@ class DesktopTest(unittest.TestCase):
             self.assertTrue(second.sync(url, token, lambda _: "server"))
             self.assertEqual(second.task(task["id"])["title"], "First device")
             self.assertEqual(len(list(second.path.parent.glob("conflict-*.json"))), 1)
+            second.update(second.task(task["id"]), title="Edit after rejected snapshot")
+            second.snapshot["reminders"] = [{"id": 9, "taskId": task["id"] + 1, "offsetMinutes": 5}]
+            second.save()
+            self.assertTrue(second.sync(url, token, unexpected_conflict))
+            self.assertTrue(first.sync(url, token, unexpected_conflict))
+            self.assertEqual(first.task(task["id"])["title"], "Edit after rejected snapshot")
+            self.assertEqual(first.snapshot["reminders"], [])
+            second.update(second.task(task["id"]), title="Next edit after recovery")
+            self.assertTrue(second.sync(url, token, unexpected_conflict))
+            self.assertTrue(first.sync(url, token, unexpected_conflict))
+            self.assertEqual(first.task(task["id"])["title"], "Next edit after recovery")
