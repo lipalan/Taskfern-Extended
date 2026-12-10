@@ -54,3 +54,51 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(self.request("GET", authenticated=False)[0], 401)
         self.assertEqual(self.request("PUT", b"{}")[0], 428)
         self.assertEqual(self.request("PUT", b"{}", self.request("GET")[1])[0], 400)
+
+    def test_all_collections_survive_edits_deletes_and_a_server_restart(self):
+        groups = {
+            "taskLists": {"id": 1, "name": "list"},
+            "tasks": {"id": 1, "listId": 1, "title": "task"},
+            "subtasks": {"id": 1, "taskId": 1, "title": "step"},
+            "reminders": {"id": 1, "taskId": 1, "offsetMinutes": 10},
+            "occurrenceLog": {"id": 1, "taskId": 1, "occurrenceDate": "2026-12-10"},
+            "shoppingLists": {"id": 1, "name": "shopping"},
+            "shoppingItems": {"id": 1, "listId": 1, "name": "item"},
+            "itemMemory": {"nameKey": "item", "name": "Item"},
+            "routines": {"id": 1, "name": "routine"},
+            "routineSteps": {"id": 1, "routineId": 1, "title": "step"},
+            "routineChecks": {"stepId": 1, "routineId": 1, "date": "2026-12-10"},
+            "templates": {"id": 1, "name": "template"},
+            "focusSessions": {"id": 1, "taskId": 1, "durationSeconds": 60},
+            "universityLessons": {"id": "test-lesson", "subject": "Lesson"},
+        }
+        envelope = dict(format="taskfern-backup", version=1, exportedAt=0)
+        seeded = {**envelope, **{name: [row] for name, row in groups.items()}}
+        original = self.request("GET")[1]
+        status, common, _ = self.request("PUT", json.dumps(seeded), original)
+        self.assertEqual(status, 204)
+        self.assertEqual(json.loads(self.request("GET")[2]), seeded)
+
+        left = {**envelope, **{name: [{**row, "left": True}] for name, row in groups.items()}}
+        right = {**envelope, **{name: [{**row, "right": True}] for name, row in groups.items()}}
+        self.assertEqual(self.request("PUT", json.dumps(left), common)[0], 204)
+        status, current, preview = self.request("POST", json.dumps(right), common)
+        self.assertEqual(status, 200)
+        self.assertEqual(self.request("PUT", preview, current)[0], 204)
+        self.assertEqual(json.loads(preview), {
+            **envelope, **{name: [{**row, "left": True, "right": True}] for name, row in groups.items()},
+        })
+
+        running = self.server
+        self.server = SyncServer(0, self.database, self.token)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        try:
+            status, revision, body = self.request("GET")
+            self.assertEqual((status, body), (200, preview))
+            cleared = {**envelope, **{name: [] for name in groups}}
+            self.assertEqual(self.request("PUT", json.dumps(cleared), revision)[0], 204)
+            self.assertEqual(json.loads(self.request("GET")[2]), cleared)
+        finally:
+            self.server.shutdown()
+            self.server.server_close()
+            self.server = running

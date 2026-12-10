@@ -4,6 +4,7 @@ import subprocess
 import tempfile
 import threading
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest.mock import patch
 
@@ -48,6 +49,10 @@ class DesktopTest(unittest.TestCase):
 
         with patch.dict(os.environ, {"SSL_CERT_FILE": str(cert), "no_proxy": "127.0.0.1"}):
             task = first.add("Offline example", None)
+            with self.assertRaises((urllib.error.URLError, OSError)):
+                first.sync("https://127.0.0.1:1/v1/snapshot", token, unexpected_conflict)
+            first = Document(first.path)
+            self.assertEqual(first.task(task["id"])["title"], "Offline example")
             first.sync(url, token, unexpected_conflict)
             second.sync(url, token, unexpected_conflict)
             self.assertEqual(second.task(task["id"])["title"], "Offline example")

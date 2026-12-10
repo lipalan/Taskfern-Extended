@@ -1,0 +1,12 @@
+{
+  "KPackageStructure": "Plasma/Applet",
+  "X-Plasma-API-Minimum-Version": "6.0",
+  "KPlugin": {
+    "Id": "org.taskfern.liquidtile",
+    "Name": "Taskfern Liquid Tile",
+    "Description": "Glass desktop cards for the Liquid Plasma layout",
+    "Icon": "view-dashboard",
+    "Category": "Utilities",
+    "License": "MIT"
+  }
+}

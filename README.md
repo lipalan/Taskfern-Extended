@@ -31,6 +31,15 @@ APK Extended — отладочная сборка для Android 8 и нове�
 
 Для Debian установите `taskfern-extended_…_all.deb` из артефактов CI. Приложение доступно в меню, а в Plasma 6 можно добавить виджет **Расписание Taskfern**. Сборка из исходников: `sh desktop/build-deb.sh`.
 
+Для раскладки Liquid Plasma на первом экране запустите в сеансе Plasma:
+
+```sh
+qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript \
+  "$(cat /usr/share/taskfern-extended/apply-liquid-layout.js)"
+```
+
+Скрипт расставляет семь карточек. Обои, состав панелей и значки дока берутся из текущего сеанса. Карточка погоды использует локальный кеш Liquid Plasma; показатели, которых нет в системе, обозначаются прочерком.
+
 Android и Debian могут обмениваться данными через [свой сервер синхронизации](sync/README.md). На Android эта настройка находится в разделе резервных копий.
 
 [Хронология версий](CHANGELOG_EXTENDED.md) · [Формат Taskfern Plan](docs/PLAN_FORMAT.md) · [Лицензия MIT](LICENSE)

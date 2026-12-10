@@ -349,6 +349,11 @@ def main():
     state = Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share"))) / "taskfern"
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = state / "state.json"
+    if sys.argv[1:] == ["--liquid"]:
+        from liquid import desktop_sample
+
+        print(json.dumps(desktop_sample(Document(path).snapshot), ensure_ascii=False))
+        return
     if sys.argv[1:] == ["--agenda"]:
         document = Document(path)
         today = dt.date.today().isoformat()
