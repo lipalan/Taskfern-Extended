@@ -55,6 +55,18 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(self.request("PUT", b"{}")[0], 428)
         self.assertEqual(self.request("PUT", b"{}", self.request("GET")[1])[0], 400)
 
+    def test_purging_a_task_cannot_publish_its_orphaned_reminder(self):
+        baseline = dict(format="taskfern-backup", version=1, exportedAt=0,
+                        tasks=[{"id": 5, "deletedAt": 3}], reminders=[{"id": 2, "taskId": 5}])
+        initial = self.request("GET")[1]
+        status, revision, _ = self.request("PUT", json.dumps(baseline), initial)
+        self.assertEqual(status, 204, "A trashed task can still be restored with its reminders")
+        purged = {**baseline, "tasks": []}
+        self.assertEqual(self.request("PUT", json.dumps(purged), revision)[0], 422)
+        self.assertEqual(json.loads(self.request("GET")[2]), baseline)
+        purged["reminders"] = []
+        self.assertEqual(self.request("PUT", json.dumps(purged), revision)[0], 204)
+
     def test_all_collections_survive_edits_deletes_and_a_server_restart(self):
         groups = {
             "taskLists": {"id": 1, "name": "list"},

@@ -109,6 +109,12 @@ class Document:
                 periods.append((start, end, lesson))
         return periods
 
+    def schedule_window(self, now):
+        periods = self.upcoming_lessons(now)
+        current = next((period for period in periods if period[0] <= now), None)
+        future = [period for period in periods if period[0] > now][:2]
+        return ([current] if current else []) + future
+
     def preserve(self, snapshot):
         atomic_json(self.path.parent / f"conflict-{time.time_ns()}.json", snapshot)
 

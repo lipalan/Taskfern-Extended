@@ -10,7 +10,7 @@ from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from merge import MergeConflict, merge_snapshots
+from merge import MergeConflict, merge_snapshots, validate_references
 
 LIMIT = 16 * 1024 * 1024
 PATH = "/v1/snapshot"
@@ -112,11 +112,18 @@ class Handler(BaseHTTPRequestHandler):
         incoming = self.read_snapshot()
         if incoming is None:
             return
-        body, _ = incoming
+        body, snapshot = incoming
+        try:
+            validate_references(snapshot)
+            valid = True
+        except MergeConflict:
+            valid = False
         with closing(sqlite3.connect(self.server.database)) as db, db:
             db.execute("BEGIN IMMEDIATE")
             revision, previous = db.execute("SELECT rev, body FROM snapshot").fetchone()
-            if body == previous:
+            if not valid:
+                status = 422
+            elif body == previous:
                 status = 204
             elif expected != f'"{revision}"':
                 status = 412

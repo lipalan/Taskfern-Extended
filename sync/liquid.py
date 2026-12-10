@@ -42,11 +42,12 @@ def desktop_sample(document):
     weather = config["Liquid%20Plasma%20Weather"] if config.has_section("Liquid%20Plasma%20Weather") else {}
     now = dt.datetime.now()
     upcoming = []
-    for start, end, lesson in document.upcoming_lessons(now)[:2]:
+    for start, end, lesson in document.schedule_window(now):
         label = f"{start:%H:%M} – {end:%H:%M}"
         if start.date() != now.date():
             label = f"{start:%d.%m}  {label}"
-        upcoming.append({"title": lesson["subject"], "time": label})
+        upcoming.append({"title": lesson["subject"], "time": label,
+                         "starts": int(start.timestamp() * 1000), "ends": int(end.timestamp() * 1000)})
     try:
         weather_age = time.time() - float(weather.get("observed", 0)) / 1000
     except ValueError:

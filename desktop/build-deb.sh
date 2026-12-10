@@ -30,6 +30,8 @@ install -Dm644 desktop/liquid/contents/config/main.xml \
     "$package/usr/share/plasma/plasmoids/org.taskfern.liquidtile/contents/config/main.xml"
 install -Dm644 desktop/liquid/contents/ui/main.qml \
     "$package/usr/share/plasma/plasmoids/org.taskfern.liquidtile/contents/ui/main.qml"
+install -Dm644 desktop/liquid/contents/ui/Ascii.js \
+    "$package/usr/share/plasma/plasmoids/org.taskfern.liquidtile/contents/ui/Ascii.js"
 mkdir -p "$package/DEBIAN"
 cat > "$package/DEBIAN/control" <<EOF
 Package: taskfern-extended

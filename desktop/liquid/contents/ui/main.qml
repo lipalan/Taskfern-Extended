@@ -1,10 +1,12 @@
 import QtQuick
+import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasma5support as Support
 import org.kde.plasma.private.mpris as Mpris
 import org.kde.plasma.plasmoid
+import "Ascii.js" as Ascii
 
 PlasmoidItem {
     id: tile
@@ -20,6 +22,7 @@ PlasmoidItem {
     property var rates: [0, 0]
     property var cpu: null
     property var gpu: null
+    property int frame: 0
     readonly property string query: "taskfern-extended --liquid"
 
     Loader {
@@ -62,7 +65,8 @@ PlasmoidItem {
         }
     }
     Timer {
-        interval: ["clock", "media"].includes(tile.kind) ? 1000 : ["system", "network"].includes(tile.kind) ? 2500 : 15000
+        interval: ["clock", "media"].includes(tile.kind) ? 1000
+                  : ["system", "network"].includes(tile.kind) ? 2500 : tile.kind === "schedule" ? 5000 : 15000
         running: true
         repeat: true
         triggeredOnStart: true
@@ -73,6 +77,18 @@ PlasmoidItem {
             if (["weather", "system", "network", "schedule", "terminal"].includes(tile.kind))
                 runner.connectSource(tile.query)
         }
+    }
+    Timer {
+        interval: tile.kind === "weather" ? 600 : 250
+        repeat: true
+        running: tile.visible && ["weather", "terminal", "network"].includes(tile.kind)
+        onTriggered: tile.frame = (tile.frame + 1) % 120
+    }
+    Timer {
+        interval: 1000
+        repeat: true
+        running: tile.visible && tile.kind === "schedule"
+        onTriggered: tile.now = new Date()
     }
 
     component Caption: Text {
@@ -87,15 +103,18 @@ PlasmoidItem {
         Layout.preferredHeight: 22
         color: tile.ink
     }
-    component MediaButton: Kirigami.Icon {
-        signal activated()
+    component MediaButton: Controls.ToolButton {
+        property string source
+        property string label
         Layout.fillWidth: true
-        Layout.preferredHeight: 20
-        color: tile.accent
-        opacity: enabled ? 1 : 0.35
-        activeFocusOnTab: enabled
-        TapHandler { onTapped: parent.activated() }
-        Keys.onSpacePressed: activated()
+        Layout.preferredHeight: 32
+        padding: 5
+        icon.name: source
+        icon.color: tile.accent
+        display: Controls.AbstractButton.IconOnly
+        Accessible.name: label
+        Controls.ToolTip.visible: hovered
+        Controls.ToolTip.text: label
     }
 
     fullRepresentation: Item {
@@ -119,28 +138,55 @@ PlasmoidItem {
 
     Component {
         id: clockCard
-        ColumnLayout {
-            Caption {
-                text: Qt.formatTime(tile.now, "HH:mm")
-                font.pixelSize: Math.min(60, parent.width / 4)
-                font.weight: Font.Light
+        Item {
+            Repeater {
+                model: [" .:·\n :\n ·", "·:.\n  :\n  ·", " ·\n :\n `:·", "  ·\n  :\n·:'"]
+                Caption {
+                    required property int index
+                    required property string modelData
+                    x: index % 2 ? parent.width - width + 8 : -8
+                    y: index > 1 ? parent.height - height + 8 : -8
+                    text: modelData
+                    font.family: "monospace"
+                    font.pixelSize: 11
+                    color: "#8995a8"
+                }
             }
-            Caption { text: tile.now.toLocaleDateString(Qt.locale("ru_RU"), "dddd, d MMMM").toUpperCase() }
+            ColumnLayout {
+                anchors.fill: parent
+                Caption {
+                    text: Qt.formatTime(tile.now, "HH:mm")
+                    font.pixelSize: Math.min(60, parent.width / 4)
+                    font.weight: Font.Light
+                }
+                Caption { text: tile.now.toLocaleDateString(Qt.locale("ru_RU"), "dddd, d MMMM").toUpperCase() }
+            }
         }
     }
     Component {
         id: weatherCard
-        ColumnLayout {
-            RowLayout {
-                Caption {
-                    text: tile.sample.temperature || "—"
-                    font.pixelSize: 45
-                    font.weight: Font.Light
-                }
-                Glyph { source: tile.sample.weatherIcon || "weather-few-clouds-symbolic" }
+        Item {
+            Caption {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                text: Ascii.weather(tile.sample.weatherIcon || "", tile.frame).join("\n")
+                font.family: "monospace"
+                font.pixelSize: Math.min(13, parent.width / 29)
+                color: "#a7bfd9ef"
             }
-            Caption { text: (tile.sample.place || "Погода").toUpperCase() }
-            Caption { text: tile.sample.condition || "Нет данных" }
+            ColumnLayout {
+                anchors.fill: parent
+                RowLayout {
+                    Caption {
+                        text: tile.sample.temperature || "—"
+                        font.pixelSize: 45
+                        font.weight: Font.Light
+                    }
+                    Glyph { source: tile.sample.weatherIcon || "weather-few-clouds-symbolic" }
+                }
+                Caption { text: (tile.sample.place || "Погода").toUpperCase() }
+                Caption { text: tile.sample.condition || "Нет данных" }
+            }
         }
     }
     Component {
@@ -148,13 +194,46 @@ PlasmoidItem {
         ColumnLayout {
             Repeater {
                 model: [
-                    ["CPU", tile.cpu, "cpu-symbolic"],
-                    ["RAM", tile.sample.ram, "memory-symbolic"],
-                    ["GPU", tile.gpu, "video-display-symbolic"]
+                    ["CPU", tile.cpu],
+                    ["RAM", tile.sample.ram],
+                    ["GPU", tile.gpu]
                 ]
                 RowLayout {
                     required property var modelData
-                    Glyph { source: modelData[2] }
+                    Canvas {
+                        Layout.preferredWidth: 22
+                        Layout.preferredHeight: 22
+                        onPaint: {
+                            const p = getContext("2d")
+                            p.clearRect(0, 0, width, height)
+                            p.strokeStyle = tile.ink
+                            p.lineWidth = 1.25
+                            if (modelData[0] === "RAM") {
+                                p.strokeRect(2.5, 6.5, 17, 8)
+                                for (let x = 5; x <= 16; x += 4) {
+                                    p.strokeRect(x, 9, 2, 2)
+                                    p.strokeRect(x, 14.5, 1, 2)
+                                }
+                            } else if (modelData[0] === "GPU") {
+                                p.strokeRect(2.5, 5.5, 17, 11)
+                                p.beginPath()
+                                p.arc(11, 11, 3.5, 0, 2 * Math.PI)
+                                p.moveTo(2.5, 9)
+                                p.lineTo(0.5, 9)
+                                p.stroke()
+                            } else {
+                                p.strokeRect(5, 5, 12, 12)
+                                p.strokeRect(8, 8, 6, 6)
+                                for (let x = 7; x <= 15; x += 4) {
+                                    p.fillStyle = tile.ink
+                                    p.fillRect(x, 2, 1, 3)
+                                    p.fillRect(x, 17, 1, 3)
+                                    p.fillRect(2, x, 3, 1)
+                                    p.fillRect(17, x, 3, 1)
+                                }
+                            }
+                        }
+                    }
                     Caption { text: modelData[0]; Layout.preferredWidth: 44 }
                     Rectangle {
                         Layout.fillWidth: true
@@ -172,7 +251,8 @@ PlasmoidItem {
                         text: Number.isFinite(modelData[1])
                               ? (modelData[0] === "GPU" && tile.sample.gpu === null ? "≈" : "")
                                 + Math.round(modelData[1]) + "%" : "—"
-                        Layout.preferredWidth: 42
+                        Layout.minimumWidth: Math.max(50, implicitWidth + 3)
+                        elide: Text.ElideNone
                         horizontalAlignment: Text.AlignRight
                     }
                 }
@@ -189,25 +269,24 @@ PlasmoidItem {
                 Caption { text: "↑  " + speed(tile.rates[0]); Layout.fillWidth: true }
                 Caption { text: "↓  " + speed(tile.rates[1]) }
             }
-            Canvas {
-                id: chart
+            Column {
+                id: trafficChart
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Connections { target: tile; function onHistoryChanged() { chart.requestPaint() } }
-                onPaint: {
-                    const p = getContext("2d"), samples = tile.history
-                    p.clearRect(0, 0, width, height)
-                    let peak = 16
-                    for (const sample of samples)
-                        peak = Math.max(peak, sample[0], sample[1])
-                    for (let lane = 0; lane < 2; lane++) {
-                        p.fillStyle = lane ? "#a899eccc" : "#c5d6efbb"
-                        for (let i = 0; i < samples.length; i++) {
-                            const x = width * (49 - samples.length + i) / 48
-                            const y = height - 4 - samples[i][lane] / peak * (height - 8)
-                            for (let dy = 0; dy < 10 && y + dy < height; dy += 3)
-                                p.fillRect(x, y + dy, 2, 1)
-                        }
+                readonly property int columns: Math.max(12, Math.min(49, Math.floor(width / 6)))
+                Repeater {
+                    model: Ascii.traffic(tile.history, trafficChart.columns, 9, tile.frame)
+                    Caption {
+                        required property string modelData
+                        required property int index
+                        width: parent.width
+                        height: Math.max(5, parent.height / 9)
+                        text: modelData
+                        font.family: "monospace"
+                        font.pixelSize: Math.min(10, height)
+                        verticalAlignment: Text.AlignVCenter
+                        horizontalAlignment: Text.AlignRight
+                        color: index < 4 ? "#d4e4ff" : index > 4 ? tile.accent : "#657a8f"
                     }
                 }
             }
@@ -220,14 +299,16 @@ PlasmoidItem {
             readonly property bool playing: player?.playbackStatus === Mpris.PlaybackStatus.Playing
             spacing: 15
             Rectangle {
-                Layout.preferredWidth: Math.min(94, parent.width / 3)
-                Layout.fillHeight: true
+                readonly property real edge: Math.min(112, parent.width * 0.32, parent.height)
+                Layout.preferredWidth: edge
+                Layout.preferredHeight: edge
+                Layout.alignment: Qt.AlignVCenter
                 radius: 9
                 color: "#404958"
                 Image {
                     anchors.fill: parent
                     source: player?.artUrl || ""
-                    fillMode: Image.PreserveAspectCrop
+                    fillMode: Image.PreserveAspectFit
                     clip: true
                 }
                 Kirigami.Icon {
@@ -253,20 +334,23 @@ PlasmoidItem {
                 RowLayout {
                     MediaButton {
                         source: "media-playlist-shuffle"
+                        label: "Перемешать"
                         enabled: !!player?.canControl && player.shuffle !== Mpris.ShuffleStatus.Unknown
-                        onActivated: player.shuffle = player.shuffle === Mpris.ShuffleStatus.On ? Mpris.ShuffleStatus.Off : Mpris.ShuffleStatus.On
+                        onClicked: player.shuffle = player.shuffle === Mpris.ShuffleStatus.On ? Mpris.ShuffleStatus.Off : Mpris.ShuffleStatus.On
                     }
-                    MediaButton { source: "media-skip-backward"; enabled: !!player?.canGoPrevious; onActivated: player.Previous() }
+                    MediaButton { source: "media-skip-backward"; label: "Предыдущий трек"; enabled: !!player?.canGoPrevious; onClicked: player.Previous() }
                     MediaButton {
                         source: playing ? "media-playback-pause" : "media-playback-start"
+                        label: playing ? "Пауза" : "Воспроизвести"
                         enabled: playing ? !!player?.canPause : !!player?.canPlay
-                        onActivated: playing ? player.Pause() : player.Play()
+                        onClicked: playing ? player.Pause() : player.Play()
                     }
-                    MediaButton { source: "media-skip-forward"; enabled: !!player?.canGoNext; onActivated: player.Next() }
+                    MediaButton { source: "media-skip-forward"; label: "Следующий трек"; enabled: !!player?.canGoNext; onClicked: player.Next() }
                     MediaButton {
                         source: "media-playlist-repeat"
+                        label: "Повтор"
                         enabled: !!player?.canControl && player.loopStatus !== Mpris.LoopStatus.Unknown
-                        onActivated: player.loopStatus = player.loopStatus === Mpris.LoopStatus.None ? Mpris.LoopStatus.Playlist : Mpris.LoopStatus.None
+                        onClicked: player.loopStatus = player.loopStatus === Mpris.LoopStatus.None ? Mpris.LoopStatus.Playlist : Mpris.LoopStatus.None
                     }
                 }
             }
@@ -275,26 +359,53 @@ PlasmoidItem {
     Component {
         id: scheduleCard
         ColumnLayout {
+            id: schedule
+            readonly property double timestamp: tile.now.getTime()
+            readonly property var periods: tile.sample.upcoming || []
+            readonly property var active: periods.find(row => row.starts <= timestamp && timestamp < row.ends)
+            readonly property var shown: (active ? [active] : [])
+                .concat(periods.filter(row => row.starts > timestamp)).slice(0, 2)
             RowLayout {
                 Glyph { source: "view-calendar-day-symbolic" }
-                Caption { text: "Следующая пара"; font.bold: true }
+                Caption { text: schedule.active ? "Сейчас идёт пара" : "Следующая пара"; font.bold: true }
             }
             Repeater {
-                model: tile.sample.upcoming?.length ? tile.sample.upcoming : [{
+                model: schedule.shown.length ? schedule.shown : [{
                     title: "Занятий нет", time: tile.sample.tasksDue ? "Задачи: " + tile.sample.tasksDue : ""
                 }]
                 Rectangle {
                     required property int index
                     required property var modelData
+                    readonly property bool inProgress: modelData.starts <= schedule.timestamp
+                                                       && schedule.timestamp < modelData.ends
+                    readonly property int remaining: inProgress ? Math.ceil((modelData.ends - schedule.timestamp) / 60000) : 0
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     radius: 5
                     color: index === 0 ? "#334051" : "transparent"
                     Rectangle { width: 3; height: parent.height; radius: 2; color: tile.accent; visible: index === 0 }
-                    RowLayout {
+                    ColumnLayout {
                         anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 8
-                        Caption { text: (index === 0 ? "" : "Далее: ") + modelData.title; Layout.fillWidth: true; color: index === 0 ? tile.ink : tile.muted }
-                        Caption { text: modelData.time; font.pixelSize: 13; color: index === 0 ? tile.ink : tile.muted }
+                        spacing: 2
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Caption { text: (index === 0 ? "" : "Далее: ") + modelData.title; Layout.fillWidth: true; color: index === 0 ? tile.ink : tile.muted }
+                            Caption { text: inProgress ? "Осталось " + remaining + " мин" : modelData.time; font.pixelSize: 13; color: index === 0 ? tile.ink : tile.muted }
+                        }
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 3
+                            visible: inProgress
+                            radius: 2
+                            color: "#475569"
+                            Rectangle {
+                                height: parent.height
+                                width: inProgress ? parent.width * (schedule.timestamp - modelData.starts)
+                                                    / (modelData.ends - modelData.starts) : 0
+                                radius: 2
+                                color: tile.accent
+                            }
+                        }
                     }
                 }
             }
@@ -304,20 +415,36 @@ PlasmoidItem {
     Component {
         id: terminalCard
         Item {
+            id: terminal
+            activeFocusOnTab: true
+            function openTerminal() { runner.connectSource("konsole --separate") }
+            Accessible.role: Accessible.Button
+            Accessible.name: "Открыть Konsole"
+            Accessible.onPressAction: openTerminal()
+            Keys.onReturnPressed: openTerminal()
+            Keys.onSpacePressed: openTerminal()
             Caption {
-                text: "> " + (tile.sample.prompt || "~") + "\n▌"
+                width: parent.width * 0.53
+                text: "> " + (tile.sample.prompt || "~") + "\n" + (tile.frame % 4 < 2 ? "▌" : "\u00a0")
                 color: tile.accent
                 font.family: "monospace"
                 font.pixelSize: 16
             }
             Caption {
+                anchors.bottom: parent.bottom
+                text: "Открыть Konsole ↵"
+                color: terminal.activeFocus ? tile.accent : tile.muted
+                font.pixelSize: 12
+            }
+            Caption {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                text: "   .--.\n  |o_o |\n  |:_/ |\n //   \\\\ \n(|     |)\n/'\\_   _/`\\\n\\___)=(___/"
+                text: Ascii.penguin(tile.frame)
                 font.family: "monospace"
-                font.pixelSize: 13
+                font.pixelSize: Math.min(12, parent.width / 53, parent.height / 17)
+                color: "#c5d6ef"
             }
-            TapHandler { onTapped: runner.connectSource("konsole") }
+            TapHandler { onTapped: terminal.openTerminal() }
         }
     }
 }

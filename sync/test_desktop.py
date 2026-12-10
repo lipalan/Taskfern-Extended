@@ -25,6 +25,12 @@ class DesktopTest(unittest.TestCase):
             ]
             upcoming = document.upcoming_lessons(dt.datetime(2026, 12, 10, 10, 30))
             self.assertEqual([lesson["subject"] for _, _, lesson in upcoming], ["Current", "Later"])
+            document.snapshot["universityLessons"].append(
+                dict(subject="Parallel", date="2026-12-10", start="10:15", end="11:00", status="scheduled"))
+            in_class = document.schedule_window(dt.datetime(2026, 12, 10, 10, 30))
+            self.assertEqual([lesson["subject"] for _, _, lesson in in_class], ["Current", "Later"])
+            at_end = document.schedule_window(dt.datetime(2026, 12, 10, 11, 0))
+            self.assertEqual([lesson["subject"] for _, _, lesson in at_end], ["Later"])
 
     def test_persistent_offline_edits(self):
         with tempfile.TemporaryDirectory() as directory:

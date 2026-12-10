@@ -86,10 +86,15 @@ def merge_snapshots(base, local, remote):
                         value.append(row)
         if value is not MISSING:
             result[collection] = value
-    for collection, references in REFERENCES.items():
-        for field, parent in references:
-            target = index(result.get(parent), KEY_FIELDS[parent])
-            if any(row.get(field) is not None and (row[field],) not in target
-                   for row in index(result.get(collection), KEY_FIELDS[collection]).values()):
-                raise MergeConflict()
+    validate_references(result)
     return result
+
+
+def validate_references(snapshot):
+    for collection, references in REFERENCES.items():
+        rows = index(snapshot.get(collection), KEY_FIELDS[collection])
+        for field, parent in references:
+            target = index(snapshot.get(parent), KEY_FIELDS[parent])
+            if any(row.get(field) is not None and (row[field],) not in target
+                   for row in rows.values()):
+                raise MergeConflict()
