@@ -1,6 +1,7 @@
 package com.riyadmondol2006.taskfern
 
 import android.app.Application
+import com.riyadmondol2006.taskfern.backup.SnapshotSyncSettings
 import com.riyadmondol2006.taskfern.reminders.Notifications
 import com.riyadmondol2006.taskfern.domain.LogicalDay
 import kotlinx.coroutines.launch
@@ -20,6 +21,7 @@ class TaskfernApp : Application() {
         // Startup housekeeping off the main thread: built-in templates once, alarms re-armed (cheap, and it repairs
         // anything lost to a force-stop), and the daily jobs enqueued.
         container.appScope.launch {
+            runCatching { SnapshotSyncSettings(this@TaskfernApp).ensureScheduled() }
             val settings = container.settings.current()
             if (!settings.templatesSeeded) {
                 container.templates.seedBuiltins()

@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.work.BackoffPolicy
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
@@ -43,12 +44,20 @@ internal class SnapshotSyncSettings(private val context: Context) {
         if (!preferences.edit().putString("endpoint", endpoint)
                 .putString("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
                 .putString("ciphertext", Base64.encodeToString(encrypted, Base64.NO_WRAP))
-                .remove("status").commit()
+                .remove("status").remove("schedule_version").commit()
         ) throw IOException("Could not save background synchronization settings")
+        ensureScheduled()
+    }
+
+    suspend fun ensureScheduled() = withContext(Dispatchers.IO) {
+        if (!enabled || preferences.getInt("schedule_version", 0) >= SCHEDULE_VERSION) return@withContext
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             ALIAS, ExistingPeriodicWorkPolicy.UPDATE,
-            PeriodicWorkRequestBuilder<SnapshotSyncWorker>(30, TimeUnit.MINUTES).build(),
-        )
+            PeriodicWorkRequestBuilder<SnapshotSyncWorker>(30, TimeUnit.MINUTES)
+                .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
+                .build(),
+        ).result.get()
+        if (enabled) preferences.edit().putInt("schedule_version", SCHEDULE_VERSION).apply()
     }
 
     suspend fun disable() = withContext(Dispatchers.IO) {
@@ -80,6 +89,7 @@ internal class SnapshotSyncSettings(private val context: Context) {
     private companion object {
         const val STORE = "AndroidKeyStore"
         const val ALIAS = "taskfern-snapshot-sync"
+        const val SCHEDULE_VERSION = 1
     }
 }
 
@@ -96,7 +106,9 @@ class SnapshotSyncWorker(context: Context, parameters: WorkerParameters) : Corou
             throw e
         } catch (_: IOException) {
             settings.record("retry")
-            Result.retry()
+            // After a prolonged outage, keep trying every normal period instead
+            // of allowing WorkManager's backoff to grow to several hours.
+            if (runAttemptCount < 3) Result.retry() else Result.success()
         } catch (_: Exception) {
             settings.record("error")
             Result.failure()
